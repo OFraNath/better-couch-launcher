@@ -1,7 +1,6 @@
 package app.couch.launcher.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,12 +79,12 @@ private fun TabStrip(current: LibraryTab, onTab: (LibraryTab) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.clickable { onTab(current.previous()) }.padding(8.dp)) { PillGlyph("L1") }
+        Box(Modifier.touchOnly { onTab(current.previous()) }.padding(8.dp)) { PillGlyph("L1") }
         Spacer(Modifier.width(10.dp))
         LibraryTab.entries.forEach { t ->
             val selected = t == current
             Column(
-                Modifier.clickable { onTab(t) }.padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.touchOnly { onTab(t) }.padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -103,7 +102,7 @@ private fun TabStrip(current: LibraryTab, onTab: (LibraryTab) -> Unit) {
             }
         }
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.clickable { onTab(current.next()) }.padding(8.dp)) { PillGlyph("R1") }
+        Box(Modifier.touchOnly { onTab(current.next()) }.padding(8.dp)) { PillGlyph("R1") }
     }
 }
 

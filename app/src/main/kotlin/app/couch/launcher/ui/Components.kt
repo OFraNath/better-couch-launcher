@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -89,3 +90,9 @@ fun Hint(glyph: @Composable () -> Unit, label: String) {
         Text(label, style = CouchType.Status.copy(fontWeight = FontWeight.Medium))
     }
 }
+
+/** Tappable, but skipped by D-pad navigation: shoulder buttons and hints already cover these. */
+@Composable
+fun Modifier.touchOnly(onClick: () -> Unit): Modifier = this
+    .focusProperties { canFocus = false }
+    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)

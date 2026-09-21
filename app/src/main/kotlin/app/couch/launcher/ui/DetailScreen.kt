@@ -90,7 +90,7 @@ fun DetailScreen(entry: LibraryEntry, art: ArtRepository, actions: DetailActions
             }
             Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(44.dp)) {
-                Stat("LAST PLAYED", if (entry.lastPlayed > 0) subtitle(entry).removePrefix("Last played ") else "Never")
+                Stat("LAST PLAYED", app.couch.launcher.domain.PlayedLabel.of(entry.lastPlayed, System.currentTimeMillis()) ?: "Never")
                 Stat("TYPE", kindLabel(entry))
             }
         }

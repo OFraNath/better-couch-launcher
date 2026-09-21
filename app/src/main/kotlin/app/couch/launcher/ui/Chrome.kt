@@ -2,7 +2,6 @@ package app.couch.launcher.ui
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -104,6 +103,6 @@ fun HintBar(left: List<HintSpec>, right: List<HintSpec>) {
 
 @Composable
 private fun HintItem(h: HintSpec) {
-    val m = if (h.onTap != null) Modifier.clickable(onClick = h.onTap).padding(6.dp) else Modifier.padding(6.dp)
+    val m = if (h.onTap != null) Modifier.touchOnly(h.onTap).padding(6.dp) else Modifier.padding(6.dp)
     Box(m) { Hint(h.glyph, h.label) }
 }

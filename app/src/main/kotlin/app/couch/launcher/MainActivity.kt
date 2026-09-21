@@ -1,5 +1,6 @@
 package app.couch.launcher
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -12,6 +13,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.couch.launcher.domain.ControllerAction
 import app.couch.launcher.domain.ControllerKeys
+import app.couch.launcher.domain.Screen
 import app.couch.launcher.ui.CouchRoot
 
 class MainActivity : ComponentActivity() {
@@ -32,6 +34,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         hideSystemBars()
         vm.refresh()
+    }
+
+    /** Home pressed while the shell is already in front returns to the Home screen. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Same test Launcher3 uses: focused, and not merely brought forward from behind an app.
+        val alreadyInFront = hasWindowFocus() && intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT == 0
+        if (alreadyInFront && intent.hasCategory(Intent.CATEGORY_HOME)) vm.goTo(Screen.Home)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

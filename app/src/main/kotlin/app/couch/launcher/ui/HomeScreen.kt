@@ -124,7 +124,7 @@ private fun ShelfRow(
 
 fun subtitle(entry: LibraryEntry?): String = when {
     entry == null -> ""
-    entry.lastPlayed > 0 -> "Last played " + android.text.format.DateUtils.getRelativeTimeSpanString(entry.lastPlayed)
+    entry.lastPlayed > 0 -> "Last played " + app.couch.launcher.domain.PlayedLabel.of(entry.lastPlayed, System.currentTimeMillis())
     else -> kindLabel(entry)
 }
 
