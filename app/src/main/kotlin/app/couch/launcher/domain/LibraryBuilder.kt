@@ -17,6 +17,10 @@ object LibraryBuilder {
             .sortedByDescending { it.lastPlayed }
             .take(limit)
 
+    /** The big first row on Home: recent games, or on a fresh install the library's games then hubs. */
+    fun homeRow(entries: List<LibraryEntry>, limit: Int = 12): List<LibraryEntry> =
+        recent(entries, limit).ifEmpty { (tab(entries, LibraryTab.GAMES) + tab(entries, LibraryTab.LAUNCHERS)).take(limit) }
+
     fun hero(entries: List<LibraryEntry>): LibraryEntry? =
         recent(entries, 1).firstOrNull() ?: tab(entries, LibraryTab.GAMES).firstOrNull()
 

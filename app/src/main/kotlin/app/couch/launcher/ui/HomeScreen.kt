@@ -40,7 +40,7 @@ fun HomeScreen(
     onFocus: (String) -> Unit,
     onOpen: (LibraryEntry) -> Unit,
 ) {
-    val recent = remember(entries) { LibraryBuilder.recent(entries).ifEmpty { listOfNotNull(LibraryBuilder.hero(entries)) } }
+    val recent = remember(entries) { LibraryBuilder.homeRow(entries) }
     val shelves = remember(entries) { LibraryBuilder.homeShelves(entries).filterNot { it.title == "Recent games" } }
     val focusedEntry = entries.firstOrNull { it.id == focusedId } ?: recent.firstOrNull()
     val backdropArt = focusedEntry?.let { rememberArt(it, art) }
@@ -78,28 +78,43 @@ fun HomeScreen(
                 }
                 item("gap") { Spacer(Modifier.height(18.dp)) }
             }
-            shelves.forEach { shelf -> item(shelf.title) { ShelfRow(shelf, art, onFocus, onOpen) } }
+            shelves.forEachIndexed { i, shelf ->
+                // Without a home row, the first shelf takes the initial focus.
+                val requester = if (recent.isEmpty() && i == 0) firstFocus else null
+                item(shelf.title) { ShelfRow(shelf, art, onFocus, onOpen, requester) }
+            }
         }
     }
-    LaunchedEffect(recent.isNotEmpty()) {
-        if (recent.isNotEmpty() && !focusedOnce) {
-            runCatching { firstFocus.requestFocus() }.onSuccess { focusedOnce = true }
+    LaunchedEffect(entries.isNotEmpty()) {
+        if (entries.isNotEmpty() && !focusedOnce) {
+            // Lazy rows compose a frame later; retry briefly until the first card exists.
+            repeat(10) {
+                if (runCatching { firstFocus.requestFocus() }.isSuccess) { focusedOnce = true; return@LaunchedEffect }
+                kotlinx.coroutines.delay(50)
+            }
         }
     }
 }
 
 @Composable
-private fun ShelfRow(shelf: Shelf, art: ArtRepository, onFocus: (String) -> Unit, onOpen: (LibraryEntry) -> Unit) {
+private fun ShelfRow(
+    shelf: Shelf,
+    art: ArtRepository,
+    onFocus: (String) -> Unit,
+    onOpen: (LibraryEntry) -> Unit,
+    firstFocus: FocusRequester? = null,
+) {
     Column {
         Text(shelf.title, style = CouchType.Section, modifier = Modifier.padding(start = 44.dp, top = 10.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 40.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            itemsIndexed(shelf.entries, key = { _, e -> shelf.title + e.id }) { _, e ->
+            itemsIndexed(shelf.entries, key = { _, e -> shelf.title + e.id }) { i, e ->
                 PortraitCover(
                     e, rememberArt(e, art),
-                    Modifier.focusCard(onFocused = { onFocus(e.id) }) { onOpen(e) }
+                    Modifier.then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
+                        .focusCard(onFocused = { onFocus(e.id) }) { onOpen(e) }
                         .size(width = ShelfHeight * 2f / 3f, height = ShelfHeight),
                 )
             }

@@ -68,4 +68,15 @@ class LibraryBuilderTest {
         assertEquals(LibraryTab.GAMES, LibraryTab.GAMES.next().previous())
         assertEquals(LibraryTab.values().last(), LibraryTab.GAMES.previous())
     }
+
+    @Test fun homeRowIsRecentWhenAnythingWasPlayed() =
+        assertEquals(listOf("balatro", "zelda-like", "retroarch"), LibraryBuilder.homeRow(entries).map { it.title })
+
+    @Test fun homeRowFallsBackToGamesThenHubs() {
+        val fresh = entries.map { it.copy(lastPlayed = 0) }
+        assertEquals(listOf("balatro", "Cult", "zelda-like", "retroarch"), LibraryBuilder.homeRow(fresh).map { it.title })
+    }
+
+    @Test fun homeRowEmptyWithOnlyApps() =
+        assertEquals(emptyList<String>(), LibraryBuilder.homeRow(listOf(e("browser", kind = EntryKind.APP))).map { it.title })
 }
