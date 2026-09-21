@@ -24,13 +24,16 @@ object LibraryAssembler {
                 hidden = id in state.hidden,
             )
         }
+        val ownerKinds = apps.associate { it.packageName to GameClassifier.kindOf(it, state.overrides) }
         val fromShortcuts = shortcuts.map { sc ->
             val id = shortcutId(sc)
+            // A browser's web shortcut is not a game; one from a hub, emulator or game is.
+            val owner = ownerKinds[sc.packageName]
             LibraryEntry(
                 id = id,
                 title = sc.label,
                 packageName = sc.packageName,
-                kind = EntryKind.SHORTCUT,
+                kind = if (owner == EntryKind.APP) EntryKind.APP else EntryKind.SHORTCUT,
                 shortcutId = sc.id,
                 lastPlayed = state.history[id] ?: 0,
                 favorite = id in state.favorites,

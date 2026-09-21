@@ -46,4 +46,19 @@ class LibraryAssemblerTest {
         assertEquals("steam_413150", sc.shortcutId)
         assertEquals("Stardew Valley", sc.title)
     }
+
+    @Test fun shortcutsFromNonGameAppsAreApps() {
+        val chrome = AppInfo("com.android.chrome", "com.android.chrome.Main", "Chrome", isGameCategory = false)
+        val hub = AppInfo("app.gamenative", "app.gamenative.Main", "GameNative", isGameCategory = false)
+        val entries = LibraryAssembler.assemble(
+            listOf(chrome, hub),
+            listOf(ShortcutRef("com.android.chrome", "web1", "Example"), ShortcutRef("app.gamenative", "g1", "Hades")),
+            UserState(),
+        ).associateBy { it.id }
+        assertEquals(EntryKind.APP, entries.getValue("sc:com.android.chrome/web1").kind)
+        assertEquals(EntryKind.SHORTCUT, entries.getValue("sc:app.gamenative/g1").kind)
+    }
+
+    @Test fun shortcutFromUnknownPackageDefaultsToGame() =
+        assertEquals(EntryKind.SHORTCUT, LibraryAssembler.assemble(emptyList(), shortcuts, UserState()).single().kind)
 }
