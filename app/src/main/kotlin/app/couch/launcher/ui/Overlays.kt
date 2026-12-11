@@ -96,27 +96,29 @@ fun BoxScope.MainMenu(visible: Boolean, items: List<MenuItem>, onDismiss: () -> 
         exit = slideOutHorizontally { -it },
         modifier = Modifier.align(Alignment.CenterStart),
     ) {
+        var panelHasFocus by remember { mutableStateOf(false) }
         Column(
-            Modifier.fillMaxHeight().width(320.dp).background(Couch.Panel).padding(vertical = 30.dp).trapFocus().testTag("main-menu"),
+            Modifier.fillMaxHeight().width(320.dp).background(Couch.Panel).padding(vertical = 30.dp).onFocusChanged { panelHasFocus = it.hasFocus }.trapFocus().testTag("main-menu"),
         ) {
-            Text("COUCH", style = CouchType.Caps.copy(color = Couch.Accent), modifier = Modifier.padding(start = 30.dp, bottom = 22.dp))
+            Text("BETTER COUCH", style = CouchType.Caps.copy(color = Couch.Accent), modifier = Modifier.padding(start = 30.dp, bottom = 22.dp))
             items.forEachIndexed { i, item ->
                 MenuRow(item, if (i == 0) Modifier.focusRequester(first) else Modifier)
             }
         }
-        LaunchedEffect(Unit) { requestFocusUntilSuccessful(first) }
+        LaunchedEffect(Unit) { requestFocusUntilFocused(first) { panelHasFocus } }
     }
 }
 
 /**
- * [FocusRequester.requestFocus] silently no-ops if the target hasn't attached a focus node yet,
- * which can happen while [AnimatedVisibility] is still composing its content. A single attempt
- * (as HomeScreen used to do) can lose the race and leave real focus on whatever was focused
- * before the panel opened — so it needs the same short retry HomeScreen now uses.
+ * [FocusRequester.requestFocus] can "succeed" (no exception) while the panel is still sliding in
+ * and yet focus ends up staying on the screen behind it. So instead of stopping at the first
+ * call that doesn't throw, keep trying until [hasFocus] confirms the panel really got focus.
  */
-private suspend fun requestFocusUntilSuccessful(requester: FocusRequester) {
-    repeat(10) {
-        if (runCatching { requester.requestFocus() }.isSuccess) return
+private suspend fun requestFocusUntilFocused(requester: FocusRequester, hasFocus: () -> Boolean) {
+    kotlinx.coroutines.delay(60)
+    repeat(30) {
+        if (hasFocus()) return
+        runCatching { requester.requestFocus() }
         kotlinx.coroutines.delay(50)
     }
 }
@@ -163,7 +165,8 @@ fun BoxScope.QuickAccess(visible: Boolean, system: SystemStatus, actions: QuickA
     ) {
         var tab by remember { mutableStateOf(QaTab.QUICK) }
         val firstRail = remember { FocusRequester() }
-        Row(Modifier.fillMaxHeight().width(460.dp).trapFocus().testTag("quick-access")) {
+        var panelHasFocus by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxHeight().width(460.dp).onFocusChanged { panelHasFocus = it.hasFocus }.trapFocus().testTag("quick-access")) {
             Column(
                 Modifier.fillMaxHeight().width(64.dp).background(Couch.Rail).padding(top = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -182,7 +185,7 @@ fun BoxScope.QuickAccess(visible: Boolean, system: SystemStatus, actions: QuickA
                 }
             }
         }
-        LaunchedEffect(Unit) { requestFocusUntilSuccessful(firstRail) }
+        LaunchedEffect(Unit) { requestFocusUntilFocused(firstRail) { panelHasFocus } }
     }
 }
 
@@ -334,6 +337,6 @@ private fun About() {
         }
     }
     Spacer(Modifier.height(18.dp))
-    Text("Couch ${BuildConfig.VERSION_NAME}", style = CouchType.Label)
+    Text("Better Couch ${BuildConfig.VERSION_NAME}", style = CouchType.Label)
     Text("Games added with \"Add to home screen\" in GameNative, GameHub or emulators appear in your library.", style = CouchType.Body)
 }
