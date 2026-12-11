@@ -4,11 +4,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -70,6 +73,18 @@ class SystemStatus(private val context: Context) {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, (fraction.coerceIn(0f, 1f) * max).roundToInt(), 0)
     }
 
+    /** Fires on any volume change, ours or not (hardware keys, a key mapper, another app). */
+    val volumeChanges: Flow<Float> = callbackFlow {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { trySend(volume()) }
+        }
+        // Not a public AudioManager constant, but the stable action the platform has always
+        // broadcast for stream volume changes; this is how external volume changes are heard.
+        context.registerReceiver(receiver, IntentFilter("android.media.VOLUME_CHANGED_ACTION"))
+        trySend(volume())
+        awaitClose { context.unregisterReceiver(receiver) }
+    }
+
     fun canWriteSettings(): Boolean = Settings.System.canWrite(context)
 
     fun brightness(): Float = runCatching {
@@ -80,5 +95,17 @@ class SystemStatus(private val context: Context) {
         if (!canWriteSettings()) return
         Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
         Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (fraction.coerceIn(0.02f, 1f) * 255).roundToInt())
+    }
+
+    /** Fires on any brightness change, ours or not. */
+    val brightnessChanges: Flow<Float> = callbackFlow {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { trySend(brightness()) }
+        }
+        context.contentResolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, observer,
+        )
+        trySend(brightness())
+        awaitClose { context.contentResolver.unregisterContentObserver(observer) }
     }
 }

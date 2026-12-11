@@ -46,7 +46,15 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val action = ControllerKeys.actionFor(event.keyCode)
-        if (action != null && event.keyCode != KeyEvent.KEYCODE_BACK) {
+        if (action == ControllerAction.BACK) {
+            // Every BACK-mapped button (not just the literal BACK key) goes through the
+            // dispatcher, so a BackHandler set up inside an overlay - such as a slider that's
+            // armed for editing - gets first refusal before this falls through to the shell's
+            // own BACK handling (which closes the overlay).
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        if (action != null) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) vm.onAction(action)
             return true
         }

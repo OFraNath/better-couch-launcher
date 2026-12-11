@@ -1,5 +1,6 @@
 package app.couch.launcher.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -7,6 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,8 +57,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.couch.launcher.BuildConfig
@@ -97,7 +104,20 @@ fun BoxScope.MainMenu(visible: Boolean, items: List<MenuItem>, onDismiss: () -> 
                 MenuRow(item, if (i == 0) Modifier.focusRequester(first) else Modifier)
             }
         }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        LaunchedEffect(Unit) { requestFocusUntilSuccessful(first) }
+    }
+}
+
+/**
+ * [FocusRequester.requestFocus] silently no-ops if the target hasn't attached a focus node yet,
+ * which can happen while [AnimatedVisibility] is still composing its content. A single attempt
+ * (as HomeScreen used to do) can lose the race and leave real focus on whatever was focused
+ * before the panel opened — so it needs the same short retry HomeScreen now uses.
+ */
+private suspend fun requestFocusUntilSuccessful(requester: FocusRequester) {
+    repeat(10) {
+        if (runCatching { requester.requestFocus() }.isSuccess) return
+        kotlinx.coroutines.delay(50)
     }
 }
 
@@ -162,7 +182,7 @@ fun BoxScope.QuickAccess(visible: Boolean, system: SystemStatus, actions: QuickA
                 }
             }
         }
-        LaunchedEffect(Unit) { runCatching { firstRail.requestFocus() } }
+        LaunchedEffect(Unit) { requestFocusUntilSuccessful(firstRail) }
     }
 }
 
@@ -191,17 +211,17 @@ private fun RailButton(icon: ImageVector, selected: Boolean, modifier: Modifier,
 private fun QuickSettings(system: SystemStatus, actions: QuickActions) {
     val wifi by remember { system.wifiConnected }.collectAsState(false)
     val battery by remember { system.battery }.collectAsState(null)
-    var volume by remember { mutableFloatStateOf(system.volume()) }
-    var brightness by remember { mutableFloatStateOf(system.brightness()) }
+    // Observed, not snapshotted: reflects changes made outside the launcher (hardware keys, a
+    // key mapper, another app) while the panel is open, not just changes made from here.
+    val brightness by remember { system.brightnessChanges }.collectAsState(system.brightness())
+    val volume by remember { system.volumeChanges }.collectAsState(system.volume())
 
     SettingRow(Icons.Rounded.Wifi, "Wi-Fi", if (wifi) "Connected" else "Not connected", actions.wifi)
     SettingRow(Icons.Rounded.Bluetooth, "Bluetooth", "Pair and connect devices", actions.bluetooth)
     Spacer(Modifier.height(10.dp))
-    SliderRow(Icons.Rounded.BrightnessMedium, "Brightness", brightness, enabled = system.canWriteSettings()) {
-        brightness = it; system.setBrightness(it)
-    }
+    SliderRow(Icons.Rounded.BrightnessMedium, "Brightness", brightness, enabled = system.canWriteSettings(), onChange = system::setBrightness)
     if (!system.canWriteSettings()) SettingRow(Icons.Rounded.BrightnessMedium, "Allow brightness control", "Grant \"Modify system settings\"", actions.allowBrightness)
-    SliderRow(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", volume, enabled = true) { volume = it; system.setVolume(it) }
+    SliderRow(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", volume, enabled = true, onChange = system::setVolume)
     Spacer(Modifier.height(10.dp))
     battery?.let { SettingRow(Icons.Rounded.BatteryStd, "Battery", "${it.percent}%" + if (it.charging) " · Charging" else "", null) }
     SettingRow(Icons.Rounded.DisplaySettings, "Display", "Resolution, refresh rate, dark mode", actions.display)
@@ -229,18 +249,66 @@ private fun SettingRow(icon: ImageVector, title: String, detail: String, onClick
     }
 }
 
+/** How much one D-pad press changes a slider's value while it's armed for editing. */
+private const val SliderStep = 0.05f
+
 @Composable
 private fun SliderRow(icon: ImageVector, title: String, value: Float, enabled: Boolean, onChange: (Float) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    // Focused but not "editing" is just a selectable row, same as any other setting: the D-pad
+    // still moves between rows. Pressing A/Enter arms it; only then do Left/Right change the
+    // value, and A/Enter or B disarm it again without leaving the panel.
+    var editing by remember { mutableStateOf(false) }
+    // Tracks whether the confirm key is already held, so the OS's key-repeat (which resends
+    // KeyDown with no KeyUp in between) can't toggle `editing` back and forth while held.
+    var confirmHeld by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+
+    BackHandler(enabled = editing) { editing = false }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+            .background(
+                when {
+                    editing -> Couch.Highlight
+                    focused -> Couch.PanelRaised
+                    else -> Color.Transparent
+                },
+                RoundedCornerShape(4.dp),
+            )
+            .focusable(enabled = enabled, interactionSource = interaction)
+            .onFocusChanged { if (!it.isFocused) { editing = false; confirmHeld = false } }
+            .onKeyEvent { event ->
+                val isConfirm = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.ButtonA
+                when {
+                    isConfirm && event.type == KeyEventType.KeyUp -> { confirmHeld = false; true }
+                    isConfirm && event.type == KeyEventType.KeyDown -> {
+                        if (!confirmHeld) { confirmHeld = true; editing = !editing }
+                        true
+                    }
+                    event.type != KeyEventType.KeyDown -> false
+                    editing && event.key == Key.DirectionLeft -> { onChange((value - SliderStep).coerceIn(0f, 1f)); true }
+                    editing && event.key == Key.DirectionRight -> { onChange((value + SliderStep).coerceIn(0f, 1f)); true }
+                    // Swallow Up/Down while armed so a stray press can't bump focus mid-edit.
+                    editing && (event.key == Key.DirectionUp || event.key == Key.DirectionDown) -> true
+                    else -> false
+                }
+            }
+            .padding(horizontal = 18.dp, vertical = 11.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Couch.Text, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(14.dp))
             Text(title, style = CouchType.Label)
         }
         Slider(
+            // The slider visual stays, but it's no longer its own focus target: the Column
+            // above is the one focusable/keyable node for this row, so D-pad input can never
+            // be "grabbed" by the slider itself the moment it comes into view.
             value = value, onValueChange = onChange, enabled = enabled,
+            modifier = Modifier.focusProperties { canFocus = false },
             colors = SliderDefaults.colors(
-                thumbColor = Color.White,
+                thumbColor = if (editing) Couch.Accent else Color.White,
                 activeTrackColor = Couch.Accent,
                 inactiveTrackColor = Couch.PanelRaised,
             ),
