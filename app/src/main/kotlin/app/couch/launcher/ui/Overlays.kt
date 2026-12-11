@@ -109,11 +109,6 @@ fun BoxScope.MainMenu(visible: Boolean, items: List<MenuItem>, onDismiss: () -> 
     }
 }
 
-/**
- * [FocusRequester.requestFocus] can "succeed" (no exception) while the panel is still sliding in
- * and yet focus ends up staying on the screen behind it. So instead of stopping at the first
- * call that doesn't throw, keep trying until [hasFocus] confirms the panel really got focus.
- */
 private suspend fun requestFocusUntilFocused(requester: FocusRequester, hasFocus: () -> Boolean) {
     kotlinx.coroutines.delay(60)
     repeat(30) {
@@ -214,8 +209,6 @@ private fun RailButton(icon: ImageVector, selected: Boolean, modifier: Modifier,
 private fun QuickSettings(system: SystemStatus, actions: QuickActions) {
     val wifi by remember { system.wifiConnected }.collectAsState(false)
     val battery by remember { system.battery }.collectAsState(null)
-    // Observed, not snapshotted: reflects changes made outside the launcher (hardware keys, a
-    // key mapper, another app) while the panel is open, not just changes made from here.
     val brightness by remember { system.brightnessChanges }.collectAsState(system.brightness())
     val volume by remember { system.volumeChanges }.collectAsState(system.volume())
 
@@ -252,17 +245,11 @@ private fun SettingRow(icon: ImageVector, title: String, detail: String, onClick
     }
 }
 
-/** How much one D-pad press changes a slider's value while it's armed for editing. */
 private const val SliderStep = 0.05f
 
 @Composable
 private fun SliderRow(icon: ImageVector, title: String, value: Float, enabled: Boolean, onChange: (Float) -> Unit) {
-    // Focused but not "editing" is just a selectable row, same as any other setting: the D-pad
-    // still moves between rows. Pressing A/Enter arms it; only then do Left/Right change the
-    // value, and A/Enter or B disarm it again without leaving the panel.
     var editing by remember { mutableStateOf(false) }
-    // Tracks whether the confirm key is already held, so the OS's key-repeat (which resends
-    // KeyDown with no KeyUp in between) can't toggle `editing` back and forth while held.
     var confirmHeld by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -292,7 +279,6 @@ private fun SliderRow(icon: ImageVector, title: String, value: Float, enabled: B
                     event.type != KeyEventType.KeyDown -> false
                     editing && event.key == Key.DirectionLeft -> { onChange((value - SliderStep).coerceIn(0f, 1f)); true }
                     editing && event.key == Key.DirectionRight -> { onChange((value + SliderStep).coerceIn(0f, 1f)); true }
-                    // Swallow Up/Down while armed so a stray press can't bump focus mid-edit.
                     editing && (event.key == Key.DirectionUp || event.key == Key.DirectionDown) -> true
                     else -> false
                 }
@@ -305,9 +291,6 @@ private fun SliderRow(icon: ImageVector, title: String, value: Float, enabled: B
             Text(title, style = CouchType.Label)
         }
         Slider(
-            // The slider visual stays, but it's no longer its own focus target: the Column
-            // above is the one focusable/keyable node for this row, so D-pad input can never
-            // be "grabbed" by the slider itself the moment it comes into view.
             value = value, onValueChange = onChange, enabled = enabled,
             modifier = Modifier.focusProperties { canFocus = false },
             colors = SliderDefaults.colors(
