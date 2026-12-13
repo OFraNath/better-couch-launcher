@@ -54,6 +54,7 @@ data class DetailActions(
 @Composable
 fun DetailScreen(entry: LibraryEntry, art: ArtRepository, actions: DetailActions) {
     val a = rememberArt(entry, art)
+    val strings = LocalStrings.current
     val playFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize().background(Couch.Background).testTag("detail")) {
         GameBackdrop(a, 470.dp)
@@ -74,24 +75,24 @@ fun DetailScreen(entry: LibraryEntry, art: ArtRepository, actions: DetailActions
                 ) {
                     Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (entry.kind == EntryKind.APP) "OPEN" else "PLAY", style = CouchType.Section.copy(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold))
+                    Text(if (entry.kind == EntryKind.APP) strings.open else strings.play, style = CouchType.Section.copy(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold))
                 }
-                ActionIcon(if (entry.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Favorite", actions.favorite)
-                ActionIcon(if (entry.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (entry.hidden) "Unhide" else "Hide", actions.hide)
+                ActionIcon(if (entry.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, strings.favorite, actions.favorite)
+                ActionIcon(if (entry.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (entry.hidden) strings.unhide else strings.hide, actions.hide)
                 if (entry.kind != EntryKind.SHORTCUT) {
                     ActionIcon(
                         if (entry.kind == EntryKind.APP) Icons.Rounded.SportsEsports else Icons.Rounded.Apps,
-                        if (entry.kind == EntryKind.APP) "Mark as game" else "Move to apps",
+                        if (entry.kind == EntryKind.APP) strings.markAsGame else strings.moveToApps,
                         actions.toggleGame,
                     )
-                    ActionIcon(Icons.Rounded.Info, "App info", actions.info)
-                    ActionIcon(Icons.Rounded.DeleteOutline, "Uninstall", actions.uninstall)
+                    ActionIcon(Icons.Rounded.Info, strings.appInfo, actions.info)
+                    ActionIcon(Icons.Rounded.DeleteOutline, strings.uninstall, actions.uninstall)
                 }
             }
             Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(44.dp)) {
-                Stat("LAST PLAYED", app.couch.launcher.domain.PlayedLabel.of(entry.lastPlayed, System.currentTimeMillis()) ?: "Never")
-                Stat("TYPE", kindLabel(entry))
+                Stat(strings.lastPlayedCaps, app.couch.launcher.domain.PlayedLabel.of(entry.lastPlayed, System.currentTimeMillis(), strings.language) ?: strings.never)
+                Stat(strings.typeCaps, kindLabel(entry, strings))
             }
         }
     }

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -142,11 +143,14 @@ data class QuickActions(
     val display: () -> Unit,
     val settings: () -> Unit,
     val allowBrightness: () -> Unit,
+    val toggleLanguage: () -> Unit,
 )
 
-private enum class QaTab(val icon: ImageVector, val title: String) {
-    QUICK(Icons.Rounded.Tune, "QUICK SETTINGS"),
-    ABOUT(Icons.Rounded.Info, "BUTTONS & ABOUT"),
+private enum class QaTab(val icon: ImageVector) {
+    QUICK(Icons.Rounded.Tune),
+    ABOUT(Icons.Rounded.Info);
+
+    fun title(s: Strings) = if (this == QUICK) s.quickSettingsTitle else s.aboutTitle
 }
 
 @Composable
@@ -172,7 +176,7 @@ fun BoxScope.QuickAccess(visible: Boolean, system: SystemStatus, actions: QuickA
             Column(
                 Modifier.fillMaxSize().background(Couch.Panel).verticalScroll(rememberScrollState()).padding(22.dp),
             ) {
-                Text(tab.title, style = CouchType.Caps)
+                Text(tab.title(LocalStrings.current), style = CouchType.Caps)
                 Spacer(Modifier.height(16.dp))
                 when (tab) {
                     QaTab.QUICK -> QuickSettings(system, actions)
@@ -212,16 +216,18 @@ private fun QuickSettings(system: SystemStatus, actions: QuickActions) {
     val brightness by remember { system.brightnessChanges }.collectAsState(system.brightness())
     val volume by remember { system.volumeChanges }.collectAsState(system.volume())
 
-    SettingRow(Icons.Rounded.Wifi, "Wi-Fi", if (wifi) "Connected" else "Not connected", actions.wifi)
-    SettingRow(Icons.Rounded.Bluetooth, "Bluetooth", "Pair and connect devices", actions.bluetooth)
+    val s = LocalStrings.current
+    SettingRow(Icons.Rounded.Wifi, s.wifi, if (wifi) s.wifiConnected else s.wifiDisconnected, actions.wifi)
+    SettingRow(Icons.Rounded.Bluetooth, s.bluetooth, s.bluetoothDetail, actions.bluetooth)
     Spacer(Modifier.height(10.dp))
-    SliderRow(Icons.Rounded.BrightnessMedium, "Brightness", brightness, enabled = system.canWriteSettings(), onChange = system::setBrightness)
-    if (!system.canWriteSettings()) SettingRow(Icons.Rounded.BrightnessMedium, "Allow brightness control", "Grant \"Modify system settings\"", actions.allowBrightness)
-    SliderRow(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", volume, enabled = true, onChange = system::setVolume)
+    SliderRow(Icons.Rounded.BrightnessMedium, s.brightness, brightness, enabled = system.canWriteSettings(), onChange = system::setBrightness)
+    if (!system.canWriteSettings()) SettingRow(Icons.Rounded.BrightnessMedium, s.allowBrightness, s.allowBrightnessDetail, actions.allowBrightness)
+    SliderRow(Icons.AutoMirrored.Rounded.VolumeUp, s.volume, volume, enabled = true, onChange = system::setVolume)
     Spacer(Modifier.height(10.dp))
-    battery?.let { SettingRow(Icons.Rounded.BatteryStd, "Battery", "${it.percent}%" + if (it.charging) " · Charging" else "", null) }
-    SettingRow(Icons.Rounded.DisplaySettings, "Display", "Resolution, refresh rate, dark mode", actions.display)
-    SettingRow(Icons.Rounded.Settings, "All settings", "Open Android settings", actions.settings)
+    battery?.let { SettingRow(Icons.Rounded.BatteryStd, s.battery, "${it.percent}%" + if (it.charging) " · ${s.charging}" else "", null) }
+    SettingRow(Icons.Rounded.DisplaySettings, s.display, s.displayDetail, actions.display)
+    SettingRow(Icons.Rounded.Language, s.languageTitle, s.language.nativeName, actions.toggleLanguage)
+    SettingRow(Icons.Rounded.Settings, s.allSettings, s.allSettingsDetail, actions.settings)
 }
 
 @Composable
@@ -304,15 +310,7 @@ private fun SliderRow(icon: ImageVector, title: String, value: Float, enabled: B
 
 @Composable
 private fun About() {
-    val rows = listOf(
-        "A" to "Select / open",
-        "B" to "Back, close menus",
-        "X" to "Game details",
-        "Y" to "Add to / remove from favorites",
-        "L1 R1" to "Switch library tabs",
-        "START" to "Main menu",
-        "SELECT" to "Quick access",
-    )
+    val rows = LocalStrings.current.aboutRows
     rows.forEach { (button, action) ->
         Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(76.dp)) { if (button.length == 1) ButtonGlyph(button) else PillGlyph(button) }
@@ -321,5 +319,4 @@ private fun About() {
     }
     Spacer(Modifier.height(18.dp))
     Text("Better Couch ${BuildConfig.VERSION_NAME}", style = CouchType.Label)
-    Text("Games added with \"Add to home screen\" in GameNative, GameHub or emulators appear in your library.", style = CouchType.Body)
 }

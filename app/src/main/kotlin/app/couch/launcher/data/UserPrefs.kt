@@ -3,8 +3,10 @@ package app.couch.launcher.data
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.couch.launcher.domain.Language
 import app.couch.launcher.domain.PrefsCodec
 import app.couch.launcher.model.EntryKind
 import app.couch.launcher.model.UserState
@@ -18,6 +20,7 @@ class UserPrefs(private val context: Context) {
     private val hiddenKey = stringSetPreferencesKey("hidden")
     private val historyKey = stringSetPreferencesKey("history")
     private val overridesKey = stringSetPreferencesKey("overrides")
+    private val languageKey = stringPreferencesKey("language")
 
     val state: Flow<UserState> = context.store.data.map { p ->
         UserState(
@@ -26,6 +29,12 @@ class UserPrefs(private val context: Context) {
             history = PrefsCodec.decodeHistory(p[historyKey].orEmpty()),
             overrides = PrefsCodec.decodeOverrides(p[overridesKey].orEmpty()),
         )
+    }
+
+    val language: Flow<Language> = context.store.data.map { Language.fromTag(it[languageKey]) }
+
+    suspend fun setLanguage(language: Language) {
+        context.store.edit { it[languageKey] = language.tag }
     }
 
     private suspend fun toggle(key: Preferences.Key<Set<String>>, id: String) {

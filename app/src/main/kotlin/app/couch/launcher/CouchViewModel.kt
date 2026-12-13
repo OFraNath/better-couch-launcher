@@ -9,6 +9,7 @@ import app.couch.launcher.data.Launcher
 import app.couch.launcher.data.SystemStatus
 import app.couch.launcher.data.UserPrefs
 import app.couch.launcher.domain.ControllerAction
+import app.couch.launcher.domain.Language
 import app.couch.launcher.domain.LibraryAssembler
 import app.couch.launcher.domain.NavState
 import app.couch.launcher.domain.Screen
@@ -47,6 +48,10 @@ class CouchViewModel(app: Application) : AndroidViewModel(app) {
     val entries: StateFlow<List<LibraryEntry>?> = combine(installed, prefs.state) { (apps, shortcuts), state ->
         LibraryAssembler.assemble(apps, shortcuts, state)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val language: StateFlow<Language> = prefs.language.stateIn(viewModelScope, SharingStarted.Eagerly, Language.Default)
+
+    fun toggleLanguage() { viewModelScope.launch { prefs.setLanguage(language.value.next()) } }
 
     private val _nav = MutableStateFlow(NavState())
     val nav: StateFlow<NavState> = _nav.asStateFlow()

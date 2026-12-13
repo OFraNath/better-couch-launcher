@@ -59,7 +59,7 @@ private fun BatteryIndicator(b: Battery) {
         else -> Icons.Rounded.Battery2Bar
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, "Battery", tint = if (b.percent < 15 && !b.charging) Color(0xFFFF5B5B) else Couch.Text, modifier = Modifier.size(20.dp))
+        Icon(icon, LocalStrings.current.battery, tint = if (b.percent < 15 && !b.charging) Color(0xFFFF5B5B) else Couch.Text, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(3.dp))
         Text("${b.percent}%", style = CouchType.Status)
     }
